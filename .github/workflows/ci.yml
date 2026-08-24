@@ -1,0 +1,44 @@
+name: CI
+
+# Both triggers are required. `pull_request` gives the PR its own check.
+# `merge_group` is what runs on the gh-readonly-queue/** branch the queue creates.
+# If you remove `merge_group`, the queue never gets a status and stalls. That is the
+# same failure mode as a Jenkins job that does not discover gh-readonly-queue branches.
+on:
+  pull_request:
+  merge_group:
+
+# Stands in for the Jenkins lockable resource around deploy + AAT: one shared
+# environment, so only one run may be inside this job at a time.
+concurrency:
+  group: shared-test-environment
+  cancel-in-progress: false
+
+jobs:
+  deploy-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show what is being verified
+        run: |
+          echo "event      : $GITHUB_EVENT_NAME"
+          echo "ref        : $GITHUB_REF"
+          echo "sha        : $GITHUB_SHA"
+          echo "--- files in this build ---"
+          ls -1 features/ 2>/dev/null || echo "(none)"
+
+      - name: Simulate deploy to the shared environment
+        run: sleep 60
+
+      - name: Simulate acceptance tests
+        run: |
+          # Any feature file containing BREAK lets you test queue ejection.
+          if grep -rl "BREAK" features/ 2>/dev/null | grep .; then
+            echo "Acceptance tests failed: a queued change contains BREAK"
+            exit 1
+          fi
+          sleep 60
+
+      - name: Done
+        run: echo "green for $GITHUB_SHA"
